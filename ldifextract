@@ -1,0 +1,35 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: 0BSD
+#
+# Extract certificates from ldif files (e.g., used by ICAO PKD)
+
+import argparse
+import base64
+import hashlib
+import os
+import pathlib
+
+import OpenSSL
+
+ap = argparse.ArgumentParser()
+ap.add_argument("input", nargs="+")
+ap.add_argument("-o", "--outdir", default="extract")
+args = ap.parse_args()
+
+certdir = os.path.join(args.outdir, "certs")
+os.makedirs(certdir)
+
+for fn in args.input:
+    fullraw = pathlib.Path(fn).read_bytes()
+
+    for raw in fullraw.split(b"userCertificate;binary::")[1:]:
+        b64 = b""
+        for line in raw.split(b"\n"):
+            if not line.startswith(b" "):
+                break
+            b64 += line.lstrip()
+        certder = base64.b64decode(b64)
+        cert = OpenSSL.crypto.load_certificate(OpenSSL.crypto.FILETYPE_ASN1, certder)
+        pem = OpenSSL.crypto.dump_certificate(OpenSSL.crypto.FILETYPE_PEM, cert)
+        fpsha256 = hashlib.sha256(certder).hexdigest()
+        pathlib.Path(f"{certdir}/{fpsha256}.crt").write_bytes(pem)
