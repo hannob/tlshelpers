@@ -50,7 +50,7 @@ for fn in args.input:
     fullraw = pathlib.Path(fn).read_bytes()
 
     if args.masterlist:
-        parsemasterlist(fullraw)
+        parsemasterlist(fullraw, args.outdir)
         continue
 
     for raw in fullraw.split(b"userCertificate;binary::")[1:]:
