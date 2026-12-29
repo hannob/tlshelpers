@@ -8,19 +8,51 @@ import base64
 import hashlib
 import os
 import pathlib
+import subprocess
+import typing
 
 import OpenSSL
+from asn1crypto import core, x509
+
+
+class CscaMasterList(core.Sequence):
+    _fields: typing.ClassVar = [
+        ("version", core.Integer),
+        ("certList", core.SetOf, {"spec": x509.Certificate}),
+    ]
+
+
+def writecert(certder, certdir):
+    cert = OpenSSL.crypto.load_certificate(OpenSSL.crypto.FILETYPE_ASN1, certder)
+    pem = OpenSSL.crypto.dump_certificate(OpenSSL.crypto.FILETYPE_PEM, cert)
+    fpsha256 = hashlib.sha256(certder).hexdigest()
+    pathlib.Path(f"{certdir}/{fpsha256}.crt").write_bytes(pem)
+
+
+def parsemasterlist(mldata):
+    innerdata = subprocess.run(["openssl", "cms", "-verify", "-inform", "der", "-noverify"],
+                               input=mldata, capture_output=True, check=True).stdout
+    ml = CscaMasterList.load(innerdata)
+    for cert in ml["certList"]:
+        writecert(cert.dump(), certdir)
+
 
 ap = argparse.ArgumentParser()
 ap.add_argument("input", nargs="+")
 ap.add_argument("-o", "--outdir", default="extract")
+ap.add_argument("-m", "--masterlist", action="store_true")
 args = ap.parse_args()
 
 certdir = os.path.join(args.outdir, "certs")
-os.makedirs(certdir)
+os.makedirs(certdir, exist_ok=True)
+
 
 for fn in args.input:
     fullraw = pathlib.Path(fn).read_bytes()
+
+    if args.masterlist:
+        parsemasterlist(fullraw)
+        continue
 
     for raw in fullraw.split(b"userCertificate;binary::")[1:]:
         b64 = b""
@@ -28,8 +60,4 @@ for fn in args.input:
             if not line.startswith(b" "):
                 break
             b64 += line.lstrip()
-        certder = base64.b64decode(b64)
-        cert = OpenSSL.crypto.load_certificate(OpenSSL.crypto.FILETYPE_ASN1, certder)
-        pem = OpenSSL.crypto.dump_certificate(OpenSSL.crypto.FILETYPE_PEM, cert)
-        fpsha256 = hashlib.sha256(certder).hexdigest()
-        pathlib.Path(f"{certdir}/{fpsha256}.crt").write_bytes(pem)
+        writecert(base64.b64decode(b64), certdir)
