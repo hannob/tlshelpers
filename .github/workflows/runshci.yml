@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: 0BSD
+# last update: 2026-12-29
+# https://github.com/hannob/codingstyle
+---
+"on":
+  pull_request:
+  push:
+  schedule:
+    - cron: '42 5 19 */3 *'
+
+jobs:
+  shellci:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get -y install shfmt
+      - name: Run tests
+        run: |
+          ./runshci.sh
