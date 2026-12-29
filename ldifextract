@@ -29,7 +29,7 @@ def writecert(certder, certdir):
     pathlib.Path(f"{certdir}/{fpsha256}.crt").write_bytes(pem)
 
 
-def parsemasterlist(mldata):
+def parsemasterlist(mldata, certdir):
     innerdata = subprocess.run(["openssl", "cms", "-verify", "-inform", "der", "-noverify"],
                                input=mldata, capture_output=True, check=True).stdout
     ml = CscaMasterList.load(innerdata)
@@ -43,8 +43,7 @@ ap.add_argument("-o", "--outdir", default="extract")
 ap.add_argument("-m", "--masterlist", action="store_true")
 args = ap.parse_args()
 
-certdir = os.path.join(args.outdir, "certs")
-os.makedirs(certdir, exist_ok=True)
+os.makedirs(args.outdir, exist_ok=True)
 
 
 for fn in args.input:
@@ -60,4 +59,12 @@ for fn in args.input:
             if not line.startswith(b" "):
                 break
             b64 += line.lstrip()
-        writecert(base64.b64decode(b64), certdir)
+        writecert(base64.b64decode(b64), args.outdir)
+
+    for raw in fullraw.split(b"pkdMasterListContent;binary::")[1:]:
+        b64 = b""
+        for line in raw.split(b"\n"):
+            if not line.startswith(b" "):
+                break
+            b64 += line.lstrip()
+        parsemasterlist(base64.b64decode(b64), args.outdir)
